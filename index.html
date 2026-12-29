@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><meta name="theme-color" content="#6b1f2e">
+<title>FuelUp</title>
+<meta name="claude:search" content="FuelUp, a meal and water tracker. Photograph a meal to estimate calories, protein, carbs, fiber and fats, adjust grams, and log water against daily goals.">
+<style>
+:root{--bg:#6b1f2e;--card:#f3e6cf;--ink:#3d101a;--mute:#75505a;--line:#ddc9a8;--go:#6b1f2e;--on:#f7ecd8;--p:#a5273f;--c:#b97a1a;--f:#56743f;--t:#73468a;--w:#2f6f95;color-scheme:light;box-sizing:border-box;height:100%;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#3d101a;--card:#eadbc0;color-scheme:light}}
+:root[data-theme=dark]{--bg:#3d101a;--card:#eadbc0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+body{height:100%;display:flex;flex-direction:column}
+nav{display:flex;gap:8px;padding:8px 12px;max-width:480px;width:100%;margin:auto}nav button{flex:1;background:var(--card);color:var(--ink)}nav button[aria-current=true]{background:var(--go);color:#14303f}
+main{flex:1;min-height:0;width:100%;max-width:480px;margin:auto;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.page{flex:0 0 100%;overflow-y:auto;padding:4px 12px;scroll-snap-align:start;display:flex;flex-direction:column}.page section{flex:none}
+#coach{flex:1;display:flex;flex-direction:column;min-height:0}#chat{flex:1;overflow:auto}
+section{background:var(--card);border-radius:18px;padding:16px;margin-bottom:12px}
+h1{font-size:44px;margin:0;line-height:1.1}h2{font-size:17px;margin:0 0 8px}
+small,.m{color:var(--mute);font-size:14px}
+.r{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.bar{height:12px;background:var(--line);border-radius:8px;overflow:hidden;margin:4px 0 12px}
+.bar i{display:block;height:100%}
+button,.btn{font:inherit;border:0;border-radius:12px;padding:12px 14px;background:var(--go);color:#14303f;cursor:pointer;text-align:center}
+button.q{background:var(--line);color:var(--ink)}
+input{font:inherit;width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+input[type=number]{width:84px}
+.btn{display:block}.btn input{position:absolute;opacity:0;width:1px;height:1px}
+.btn:focus-within{outline:3px solid var(--ink)}
+.item{border-top:1px solid var(--line);padding:8px 0}
+header{color:var(--on);text-align:center;font-weight:600;padding-top:8px}
+body{color:var(--on)}section{color:var(--ink)}.page>.m{color:var(--on)}
+button,.btn{color:var(--on)}button.q{color:var(--ink)}input{background:#fffaf0;color:var(--ink)}
+nav button{background:transparent;color:var(--on);border:1px solid var(--on);padding:10px 4px}nav button[aria-current=true]{background:var(--card);color:var(--ink)}
+details{border-top:1px solid var(--line);padding:8px 0}summary{cursor:pointer;font-weight:600}
+</style>
+<header id="date"></header>
+<nav><button>Today</button><button>Chat</button><button>Meals</button><button>History</button></nav>
+<main>
+<div class="page"><section><h1 id="kcal">0</h1><div class="m" id="left"></div><div id="bars" style="margin-top:12px"></div></section><section><div class="r"><h2>Water</h2><b id="water"></b></div><div class="bar"><i id="wbar" style="background:var(--w)"></i></div>
+<div class="r"><button data-w="250">+250 ml</button><button data-w="500">+500 ml</button><button class="q" data-w="-250">−250 ml</button></div></section><section><h2>Today’s weight</h2><div class="r"><input id="wt" type="number" step="0.1" min="30" max="250" placeholder="kg" aria-label="Weight in kg"><button id="wsave">Save weight</button></div><p class="m" id="wmsg"></p></section><section><h2>Gemini key</h2><div class="r"><input id="key" type="password" placeholder="Paste your API key" aria-label="Gemini API key"><button id="ksave">Save key</button></div><p id="kmsg"></p></section><p class="m" id="store">Loading your log…</p></div>
+<div class="page"><section id="coach"><h2>Your coach</h2><div id="chat" aria-live="polite"></div><div class="r" id="chips" style="flex-wrap:wrap;justify-content:flex-start;margin:8px 0"></div><div class="r"><input id="say" placeholder="Reply to your coach" aria-label="Reply to your coach"><button id="send">Send</button></div></section></div>
+<div class="page"><section><h2>Add a meal</h2>
+<label class="btn">Take or choose a photo<input id="photo" type="file" accept="image/*"></label>
+<p><input id="note" placeholder="Or type it, e.g. 200 g curd and 2 eggs" aria-label="Describe the meal"></p>
+<button class="q" id="type">Estimate from text</button>
+<p class="m" id="msg" role="status"></p><div id="draft"></div></section><section><h2>Eaten today</h2><div id="log"></div></section></div>
+<div class="page"><section><h2>History</h2><div class="r" id="ranges"><button data-d="7">Week</button><button class="q" data-d="30">Month</button><button class="q" data-d="365">Year</button></div><p class="m" id="hsum" role="status"></p><div id="hist"></div></section></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const ai={async json(input,opts={}){
+ const key=localStorage.getItem('gkey');
+ if(!key){$('kmsg').textContent='Add your Gemini key here first.';go(0);throw new Error('no key')}
+ const msgs=typeof input==='string'?[{role:'user',content:input}]:input;
+ const contents=msgs.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]}));
+ for(const b of opts.images||[]){const data=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(b)});contents.at(-1).parts.push({inline_data:{mime_type:'image/jpeg',data}})}
+ const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents,generationConfig:{responseMimeType:'application/json'},store:false})});
+ const j=await res.json();
+ if(!res.ok){$('kmsg').textContent='Gemini error: '+(j.error&&j.error.message||res.status);throw new Error('api')}
+ return JSON.parse(j.candidates[0].content.parts.map(p=>p.text||'').join(''));
+}};
+const G=[['protein','Protein',150,'--p'],['carbs','Carbs',200,'--c'],['fiber','Fiber',30,'--f'],['fat','Fats',65,'--t']];
+const today=()=>new Date().toLocaleDateString('en-CA');
+let date=today(),day={meals:[],water:0},ref=null,sample=null,ready=false,img=null,queue=Promise.resolve();
+const el=(t,text,cls)=>{const e=document.createElement(t);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+const sum=(items,k)=>items.reduce((a,i)=>a+i[k]*i.grams/100,0);
+const nice=d=>new Date(d+'T12:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+let span=7;
+async function history(){
+ if(!ready)return;
+ const from=new Date();from.setDate(from.getDate()-span+1);const min=from.toLocaleDateString('en-CA');
+ let rows=[];
+ try{
+  await queue;
+  if(db)rows=(await db.collection('data/users/'+uid).limit(1000).get()).docs.map(x=>[x.id,x.data()]);
+  else rows=Object.keys(localStorage).filter(k=>k.startsWith('thali-')).map(k=>[k.slice(6),JSON.parse(localStorage.getItem(k))]);
+ }catch(e){$('hsum').textContent='Could not load history. Tap the range again.';return}
+ rows=rows.filter(([d])=>d>=min&&d<=date).sort((a,b)=>b[0].localeCompare(a[0]));
+ const kc=v=>Math.round(sum((v.meals||[]).flatMap(m=>m.items),'kcal')),fed=rows.filter(r=>kc(r[1]));
+ $('hsum').textContent=rows.length?fed.length+' days with meals, average '+Math.round(fed.reduce((a,r)=>a+kc(r[1]),0)/(fed.length||1))+' kcal on those days.':'Nothing logged in this period yet.';
+ let month='';
+ $('hist').replaceChildren(...rows.flatMap(([d,v])=>{
+  const out=[],m=new Date(d+'T12:00').toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+  if(span>7&&m!==month){month=m;out.push(el('h2',m))}
+  const box=el('details'),all=(v.meals||[]).flatMap(x=>x.items);
+  box.append(el('summary',nice(d)+': '+kc(v)+' kcal'));
+  all.forEach(i=>box.append(el('div',i.name+' '+i.grams+' g, '+Math.round(i.kcal*i.grams/100)+' kcal')));
+  box.append(el('p',G.map(([k,n])=>n+' '+Math.round(sum(all,k))+' g').join(', ')+'. Water '+(v.water||0)+' ml'+(v.weight?', weight '+v.weight+' kg':''),'m'));
+  out.push(box);return out}));
+}
+document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{span=Number(b.dataset.d);document.querySelectorAll('[data-d]').forEach(x=>x.className=x===b?'':'q');history()});
+function render(){
+ $('date').textContent=nice(date);
+ const all=day.meals.flatMap(m=>m.items),k=Math.round(sum(all,'kcal'));
+ $('kcal').textContent=k+' kcal';
+ $('left').textContent=k<=2000?(2000-k)+' left of 2000':(k-2000)+' over 2000';
+ $('bars').replaceChildren(...G.map(([key,name,goal,col])=>{
+  const v=Math.round(sum(all,key)),d=el('div'),r=el('div',null,'r'),b=el('div',null,'bar'),i=el('i');
+  r.append(el('span',name),el('small',v+' / '+goal+' g'));
+  i.style.width=Math.min(100,v/goal*100)+'%';i.style.background='var('+col+')';
+  b.append(i);d.append(r,b);return d}));
+ $('wmsg').textContent=day.weight?day.weight+' kg today. You started at 96 kg. Daily ups and downs are normal.':'Weigh in the morning for a fair comparison.';
+ $('water').textContent=day.water+' / 3000 ml';$('wbar').style.width=Math.min(100,day.water/30)+'%';
+ $('log').replaceChildren(...day.meals.map((m,n)=>{
+  const d=el('div',null,'item r'),x=el('button','Remove','q');
+  d.append(el('span',m.items.map(i=>i.name+' '+i.grams+' g').join(', ')+' ('+Math.round(sum(m.items,'kcal'))+' kcal)'),x);
+  x.onclick=()=>{if(!ready)return;day.meals.splice(n,1);save()};return d}));
+ if(!day.meals.length)$('log').append(el('p','Nothing logged yet. Add a photo above.','m'));
+}
+function save(){
+ render();const copy=JSON.parse(JSON.stringify(day)),r=ref,key='thali-'+date;
+ queue=queue.then(async()=>{try{if(r)await r.set(copy);else localStorage.setItem(key,JSON.stringify(copy))}catch(e){$('store').textContent='That change did not save. Check your internet and try again.'}});
+}
+let db=null,uid=null;
+async function load(){
+ ready=false;date=today();day={meals:[],water:0};
+ try{
+  if(db){ref=db.doc('data/users/'+uid+'/'+date);const s=await ref.get();if(s.exists)day=JSON.parse(JSON.stringify(s.data()))}
+  else day=JSON.parse(localStorage.getItem('thali-'+date))||day;
+  ready=true;$('store').textContent=db?'Your log is saved privately to your account.':'Your log is saved on this device only.';
+ }catch(e){$('store').textContent='Could not load today’s log. Close and reopen the app.'}
+ render();
+}
+(async()=>{
+ const use=n=>window.claude?claude.use(n):null;
+ sample=ai;
+ const d=await use('db'),u=await use('user');
+ if(d&&u){uid=await u.id();if(uid)db=d}
+ load();
+})();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ready&&date!==today())load()});
+document.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{if(!ready)return;day.water=Math.max(0,day.water+Number(b.dataset.w));save()});
+setInterval(()=>{if(ready&&date!==today())load()},60000);
+async function shrink(file){
+ const bm=await createImageBitmap(file),s=Math.min(1,1024/Math.max(bm.width,bm.height)),c=document.createElement('canvas');
+ c.width=bm.width*s;c.height=bm.height*s;c.getContext('2d').drawImage(bm,0,0,c.width,c.height);
+ return new Promise(r=>c.toBlob(r,'image/jpeg',.85));
+}
+async function estimate(){
+ if(!sample){$('msg').textContent='Estimating is not available here. Open the app while connected to the internet.';return}
+ const note=$('note').value.trim();
+ if(!img&&!note){$('msg').textContent='Add a photo or type what you ate.';return}
+ $('msg').textContent='Looking at your meal…';$('draft').replaceChildren();
+ try{
+  const out=await sample.json('Estimate the food eaten'+(img?' in this photo':'')+'. Indian meals are common. User details (trust these over the photo): "'+note+'". Reply with only JSON: {"items":[{"name":string,"grams":number,"kcal":number,"protein":number,"carbs":number,"fiber":number,"fat":number}],"question":string}. All nutrition values are PER 100 g; grams is the portion. Include cooking oil. If you cannot identify a food or judge its weight, say what you need in question, else "".',img?{images:[img]}:{});
+  draft(out);
+ }catch(e){$('msg').textContent='Could not estimate that. Type the food and grams, then tap Estimate from text.'}
+}
+function draft(out){
+ const items=(out.items||[]).map(i=>{const o={name:String(i.name)};for(const k of ['grams','kcal','protein','carbs','fiber','fat'])o[k]=Math.max(0,Number(i[k])||0);return o});
+ $('msg').textContent=out.question?out.question+' Type the answer above and tap Estimate from text.':'Check the grams, then add.';
+ if(!items.length)return;
+ const rows=items.map(it=>{const r=el('div',null,'item r'),n=el('input');n.type='number';n.min=0;n.value=it.grams;n.setAttribute('aria-label','Grams of '+it.name);n.oninput=()=>it.grams=Math.max(0,Number(n.value)||0);r.append(el('span',it.name+' (grams)'),n);return r});
+ const add=el('button','Add to today');
+ add.onclick=()=>{if(!ready){$('msg').textContent='Your log has not loaded yet.';return}day.meals.push({items});img=null;$('note').value='';$('photo').value='';$('draft').replaceChildren();$('msg').textContent='Added.';save()};
+ $('draft').replaceChildren(...rows,add);
+}
+$('photo').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{img=await shrink(f);estimate()}catch(x){$('msg').textContent='That photo could not be opened. Try a JPG.'}};
+$('type').onclick=estimate;
+$('ksave').onclick=()=>{const v=$('key').value.trim();if(!v)return;localStorage.setItem('gkey',v);$('key').value='';$('kmsg').textContent='Key saved on this phone.'};
+if(localStorage.getItem('gkey'))$('kmsg').textContent='Key saved on this phone.';
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+const pager=document.querySelector('main'),tabs=[...document.querySelectorAll('nav button')];
+const mark=()=>{const n=Math.round(pager.scrollLeft/pager.clientWidth);tabs.forEach((t,i)=>t.setAttribute('aria-current',String(i===n)))};
+const go=(n,how)=>pager.scrollTo({left:n*pager.clientWidth,behavior:how||'smooth'});
+tabs.forEach((t,i)=>t.onclick=()=>{go(i);if(i===3)history()});let seen=1;pager.onscroll=()=>{mark();const n=Math.round(pager.scrollLeft/pager.clientWidth);if(n!==seen){seen=n;if(n===3)history()}};go(1,'instant');mark();
+$('wsave').onclick=()=>{const v=Number($('wt').value);if(!ready||v<30||v>250)return;day.weight=v;$('wt').value='';save()};
+const talk=[];
+function bubble(who,text){const p=el('p',who+': '+text);$('chat').append(p);$('chat').scrollTop=1e6}
+const h=new Date().getHours(),first='Hi! What did you have for '+(h<11?'breakfast':h<16?'lunch':h<19?'a snack':'dinner')+'?';
+talk.push({role:'assistant',content:first});bubble('Coach',first);
+async function say(text){
+ text=text.trim();if(!text||$('send').disabled)return;
+ if(!sample){bubble('Coach','I can only chat when the app is open and connected to the internet.');return}
+ $('send').disabled=true;$('say').value='';bubble('You',text);talk.push({role:'user',content:text});
+ const k=key=>Math.round(sum(day.meals.flatMap(m=>m.items),key));
+ const rules='You are a friendly food coach in a tracker app. User: 96 kg, 5 ft 11, losing weight at 2000 kcal a day. Goals: protein 150 g, carbs 200 g, fiber 30 g, fat 65 g, water 3000 ml. Today is '+nice(date)+'. Today so far: '+['kcal','protein','carbs','fiber','fat'].map(x=>x+' '+k(x)).join(', ')+', water '+day.water+' ml. Reply in under 50 words and end with one short question. Never suggest skipping meals, eating well under the goal, or making up for food with exercise. If the user reports food eaten that is new, list it in items (values per 100 g, grams is the portion), else items is []. The app logs items automatically, so never list food already logged or only being discussed or planned. Assume a typical portion if none is given; if the food itself is unclear, ask first with items []. Only JSON: {"reply":string,"items":[{"name":string,"grams":number,"kcal":number,"protein":number,"carbs":number,"fiber":number,"fat":number}]}';
+ try{
+  const out=await sample.json([{role:'user',content:rules},{role:'assistant',content:'OK'},{role:'user',content:'Start.'},...talk.slice(-9)],{cache:false});
+  talk.push({role:'assistant',content:String(out.reply)});bubble('Coach',String(out.reply));
+  const items=(out.items||[]).map(i=>{const o={name:String(i.name)};for(const x of ['grams','kcal','protein','carbs','fiber','fat'])o[x]=Math.max(0,Number(i[x])||0);return o}).filter(o=>o.grams>0);
+  if(items.length){
+   if(!ready)bubble('App','Your log has not loaded, so this meal was not saved.');
+   else{day.meals.push({items});save();bubble('App','Logged '+items.map(i=>i.name+' '+i.grams+' g').join(', ')+' ('+Math.round(sum(items,'kcal'))+' kcal). If it is wrong, remove it on the Meals screen.')}
+  }
+ }catch(e){talk.pop();bubble('Coach','I could not reply just now. Please send that again.')}
+ $('send').disabled=false;
+}
+$('send').onclick=()=>say($('say').value);
+$('say').onkeydown=e=>{if(e.key==='Enter')say($('say').value)};
+for(const t of ['What should I eat next?','How am I doing today?','Quiz me on food']){const b=el('button',t,'q');b.onclick=()=>say(t);$('chips').append(b)}
+render();
+</script>
